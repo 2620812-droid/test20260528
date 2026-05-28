@@ -1,151 +1,48 @@
 import streamlit as st
-import pandas as pd
-import math
-from pathlib import Path
 
-# Set the title and favicon that appear in the Browser's tab bar.
-st.set_page_config(
-    page_title='GDP dashboard',
-    page_icon=':earth_americas:', # This is an emoji shortcode. Could be a URL too.
-)
+# 앱 제목 설정
+st.title("🏆 점수 분석기: 3등을 찾아라!")
 
-# -----------------------------------------------------------------------------
-# Declare some useful functions.
+# 프로그램 설명
+st.write("학생들의 이름과 점수를 입력하면 3등이 누구인지 알려드립니다.")
 
-@st.cache_data
-def get_gdp_data():
-    """Grab GDP data from a CSV file.
+# 1. 입력부 (Input): 사용자로부터 데이터 입력 받기
+# 예: 김철수:85, 이영희:92, 박민수:77
+data_input = st.text_area("이름과 점수를 양식에 맞춰 입력하세요 (예: 이름:점수, 이름:점수)", 
+                         value="아이언맨:95, 헐크:88, 스파이더맨:92, 토르:85, 캡틴:70")
 
-    This uses caching to avoid having to read the file every time. If we were
-    reading from an HTTP endpoint instead of a file, it's a good idea to set
-    a maximum age to the cache with the TTL argument: @st.cache_data(ttl='1d')
-    """
+if st.button("결과 확인하기"):
+    # 데이터 정제 (문자열 분리)
+    items = data_input.split(",")
+    score_list = []
 
-    # Instead of a CSV on disk, you could read from an HTTP endpoint here too.
-    DATA_FILENAME = Path(__file__).parent/'data/gdp_data.csv'
-    raw_gdp_df = pd.read_csv(DATA_FILENAME)
+    # 2. 반복문 (Loop): 입력된 데이터를 하나씩 처리
+    for item in items:
+        if ":" in item:
+            name, score = item.split(":")
+            # 공백 제거 및 점수를 숫자로 변환
+            score_list.append({"name": name.strip(), "score": int(score.strip())})
 
-    MIN_YEAR = 1960
-    MAX_YEAR = 2022
+    # 3. 조건문 (Condition): 데이터가 충분한지 확인
+    if len(score_list) < 3:
+        st.error("⚠️ 최소 3명 이상의 데이터를 입력해야 3등을 찾을 수 있습니다!")
+    else:
+        # 점수를 기준으로 내림차순 정렬
+        # lambda를 사용하여 score 값을 기준으로 정렬합니다.
+        sorted_list = sorted(score_list, key=lambda x: x['score'], reverse=True)
 
-    # The data above has columns like:
-    # - Country Name
-    # - Country Code
-    # - [Stuff I don't care about]
-    # - GDP for 1960
-    # - GDP for 1961
-    # - GDP for 1962
-    # - ...
-    # - GDP for 2022
-    #
-    # ...but I want this instead:
-    # - Country Name
-    # - Country Code
-    # - Year
-    # - GDP
-    #
-    # So let's pivot all those year-columns into two: Year and GDP
-    gdp_df = raw_gdp_df.melt(
-        ['Country Code'],
-        [str(x) for x in range(MIN_YEAR, MAX_YEAR + 1)],
-        'Year',
-        'GDP',
-    )
+        # 4. 출력부 (Output): 결과 보여주기
+        st.subheader("📊 전체 순위")
+        
+        for i, player in enumerate(sorted_list):
+            rank = i + 1
+            # 3등인 경우 강조하기 위해 조건문 사용
+            if rank == 3:
+                st.success(f"🥉 {rank}등: {player['name']} ({player['score']}점) - 축하합니다!")
+                third_place = player
+            else:
+                st.write(f"{rank}등: {player['name']} ({player['score']}점)")
 
-    # Convert years from string to integers
-    gdp_df['Year'] = pd.to_numeric(gdp_df['Year'])
-
-    return gdp_df
-
-gdp_df = get_gdp_data()
-
-# -----------------------------------------------------------------------------
-# Draw the actual page
-
-# Set the title that appears at the top of the page.
-'''
-# :earth_americas: GDP dashboard
-
-Browse GDP data from the [World Bank Open Data](https://data.worldbank.org/) website. As you'll
-notice, the data only goes to 2022 right now, and datapoints for certain years are often missing.
-But it's otherwise a great (and did I mention _free_?) source of data.
-'''
-
-# Add some spacing
-''
-''
-
-min_value = gdp_df['Year'].min()
-max_value = gdp_df['Year'].max()
-
-from_year, to_year = st.slider(
-    'Which years are you interested in?',
-    min_value=min_value,
-    max_value=max_value,
-    value=[min_value, max_value])
-
-countries = gdp_df['Country Code'].unique()
-
-if not len(countries):
-    st.warning("Select at least one country")
-
-selected_countries = st.multiselect(
-    'Which countries would you like to view?',
-    countries,
-    ['DEU', 'FRA', 'GBR', 'BRA', 'MEX', 'JPN'])
-
-''
-''
-''
-
-# Filter the data
-filtered_gdp_df = gdp_df[
-    (gdp_df['Country Code'].isin(selected_countries))
-    & (gdp_df['Year'] <= to_year)
-    & (from_year <= gdp_df['Year'])
-]
-
-st.header('GDP over time', divider='gray')
-
-''
-
-st.line_chart(
-    filtered_gdp_df,
-    x='Year',
-    y='GDP',
-    color='Country Code',
-)
-
-''
-''
-
-
-first_year = gdp_df[gdp_df['Year'] == from_year]
-last_year = gdp_df[gdp_df['Year'] == to_year]
-
-st.header(f'GDP in {to_year}', divider='gray')
-
-''
-
-cols = st.columns(4)
-
-for i, country in enumerate(selected_countries):
-    col = cols[i % len(cols)]
-
-    with col:
-        first_gdp = first_year[first_year['Country Code'] == country]['GDP'].iat[0] / 1000000000
-        last_gdp = last_year[last_year['Country Code'] == country]['GDP'].iat[0] / 1000000000
-
-        if math.isnan(first_gdp):
-            growth = 'n/a'
-            delta_color = 'off'
-        else:
-            growth = f'{last_gdp / first_gdp:,.2f}x'
-            delta_color = 'normal'
-
-        st.metric(
-            label=f'{country} GDP',
-            value=f'{last_gdp:,.0f}B',
-            delta=growth,
-            delta_color=delta_color
-        )
+        st.divider()
+        st.balloons() # 축하 효과
+        st.info(f"오늘의 주인공은 3등인 **{third_place['name']}**님입니다!")
